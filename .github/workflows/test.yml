@@ -1,0 +1,32 @@
+name: test
+on: [push, pull_request]
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -j4 all build/test-asan
+      - run: build/test-asan unit
+      - run: build/test-asan sim 5000
+      - run: build/test-asan fuzz 1000000
+      - run: build/test sim 50000
+  mutants:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/mutants.sh
+  interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        binary: [build/tapstack, build/tapstack-asan]
+    name: interop ${{ matrix.binary }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo modprobe sch_netem || (sudo apt-get update && sudo apt-get install -y linux-modules-extra-$(uname -r) && sudo modprobe sch_netem)
+      - run: docker build -t tapstack-dev .
+      - run: docker run --rm --privileged -v "$PWD":/src tapstack-dev bash -c "make ${{ matrix.binary }} && BIN=${{ matrix.binary }} tests/interop.sh"
